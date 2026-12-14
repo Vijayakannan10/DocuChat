@@ -51,3 +51,6 @@ android/app/google-services.json
 lib/secrets.dart
 *.jks
 *.keystore
+lib/firebase_web.dart
+.firebase/
+.env

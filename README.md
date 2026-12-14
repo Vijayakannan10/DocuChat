@@ -1,17 +1,31 @@
-# temp_app
+# DocuChat: talk to any PDF
 
-A new Flutter project.
+Ask your PDFs and page photos a question and get the matching lines with their page numbers.
 
-## Getting Started
+## Features
+- Answers from your PDF with the page number, without any AI service
+- Turn photos or camera scans into a searchable PDF (Google ML Kit OCR, Android)
+- Optional smart mode (Gemini, with your own API key) for harder questions, quizzes and Tamil answers
+- Totals and credit calculations from mark sheets
+- Recent files, dark mode, Google sign-in
+- Android app and web app (reading text from photos works on Android only)
 
-This project is a starting point for a Flutter application.
+Basic search runs on the device. Sign-in needs the internet. Smart mode sends the document text to Google's Gemini API.
 
-A few resources to get you started if this is your first Flutter project:
+## Tech
+Flutter, Dart, Google ML Kit OCR, Syncfusion PDF, SQLite, Firebase Auth, Gemini (optional)
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+## Run it
+1. Create your own Firebase project and add `android/app/google-services.json`.
+2. Copy `lib/firebase_web.example.dart` to `lib/firebase_web.dart` and fill in your web settings.
+3. In `lib/main.dart`, replace the Google web client ID with your own.
+4. Run:
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+```
+flutter pub get
+flutter run
+```
+
+Do not put API keys in the code. Paste your Gemini key inside the app when it asks.
+
+Website repo: https://github.com/Vijayakannan10/docuchat-site

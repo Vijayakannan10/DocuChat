@@ -1,8 +1,9 @@
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_common_ffi_web/sqflite_ffi_web.dart';
 
 // A document the user opened before (PDF or scanned pictures).
 // In the "recent" list, `pages` is empty to keep it fast.
@@ -42,6 +43,8 @@ class DocDb {
   Future<Database?> _open() async {
     if (_db != null) return _db;
     try {
+      // Website: keep the database in the browser.
+      if (kIsWeb) databaseFactory = databaseFactoryFfiWeb;
       final dir = await getDatabasesPath();
       _db = await openDatabase(
         p.join(dir, 'docuchat.db'),

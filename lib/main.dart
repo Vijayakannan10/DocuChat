@@ -11,6 +11,7 @@ import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'db.dart';
+import 'firebase_web.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:syncfusion_flutter_pdf/pdf.dart';
@@ -19,7 +20,8 @@ import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp();
+  // The website needs its own Firebase settings (see firebase_web.dart).
+  await Firebase.initializeApp(options: kIsWeb ? webFirebaseOptions : null);
   runApp(const DocuChatApp());
 }
 
@@ -27,11 +29,12 @@ Future<void> main() async {
 const kWebClientId =
     '215359465428-8oplp9i7v153c5b1a4qgsr9mmb8jovkt.apps.googleusercontent.com';
 
-const kPrimary = Color(0xFF4F46E5);
-const kAccent = Color(0xFF9333EA);
+// Professional palette: deep blue to teal.
+const kPrimary = Color(0xFF1E40AF);
+const kAccent = Color(0xFF0E7490);
 
 // Muted grey that is readable in both light and dark mode.
-const kMuted = Color(0xFF7A7A85);
+const kMuted = Color(0xFF64748B);
 
 // Light or dark mode (saved in the user's profile in Firebase).
 final ValueNotifier<ThemeMode> themeNotifier = ValueNotifier(ThemeMode.light);
@@ -39,10 +42,75 @@ final ValueNotifier<ThemeMode> themeNotifier = ValueNotifier(ThemeMode.light);
 bool isDark(BuildContext c) => Theme.of(c).brightness == Brightness.dark;
 
 Color cardBg(BuildContext c) =>
-    isDark(c) ? const Color(0xFF1E1E2C) : Colors.white;
+    isDark(c) ? const Color(0xFF151E30) : Colors.white;
 
 Color fieldBg(BuildContext c) =>
-    isDark(c) ? const Color(0xFF2A2A3A) : const Color(0xFFF1F1FB);
+    isDark(c) ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9);
+
+// One shared look for light and dark mode.
+ThemeData buildTheme(Brightness b) {
+  final dark = b == Brightness.dark;
+  final scheme = ColorScheme.fromSeed(
+    seedColor: kPrimary,
+    brightness: b,
+  ).copyWith(primary: dark ? const Color(0xFF93C5FD) : kPrimary);
+  final radius = BorderRadius.circular(14);
+  return ThemeData(
+    useMaterial3: true,
+    colorScheme: scheme,
+    scaffoldBackgroundColor: dark
+        ? const Color(0xFF0B1220)
+        : const Color(0xFFF6F8FB),
+    visualDensity: VisualDensity.standard,
+    appBarTheme: const AppBarTheme(
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      centerTitle: false,
+    ),
+    cardTheme: CardThemeData(
+      elevation: 0,
+      color: dark ? const Color(0xFF151E30) : Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: radius,
+        side: BorderSide(
+          color: dark ? const Color(0xFF243049) : const Color(0xFFE2E8F0),
+        ),
+      ),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        shape: RoundedRectangleBorder(borderRadius: radius),
+        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+        textStyle: const TextStyle(fontWeight: FontWeight.w600),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        shape: RoundedRectangleBorder(borderRadius: radius),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+      ),
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: dark ? const Color(0xFF1E293B) : const Color(0xFFF1F5F9),
+      border: OutlineInputBorder(
+        borderRadius: radius,
+        borderSide: BorderSide.none,
+      ),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(borderRadius: radius),
+      width: 520,
+    ),
+    dialogTheme: DialogThemeData(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+    ),
+    dividerTheme: DividerThemeData(
+      color: dark ? const Color(0xFF243049) : const Color(0xFFE2E8F0),
+    ),
+  );
+}
 
 // The signed-in Google account id. Saved files and chats belong to it.
 String currentUid() {
@@ -64,17 +132,36 @@ class DocuChatApp extends StatelessWidget {
         title: 'DocuChat',
         debugShowCheckedModeBanner: false,
         themeMode: mode,
-        theme: ThemeData(
-          colorSchemeSeed: kPrimary,
-          useMaterial3: true,
-          scaffoldBackgroundColor: const Color(0xFFF5F5FF),
-        ),
-        darkTheme: ThemeData(
-          colorSchemeSeed: kPrimary,
-          brightness: Brightness.dark,
-          useMaterial3: true,
-          scaffoldBackgroundColor: const Color(0xFF12121A),
-        ),
+        theme: buildTheme(Brightness.light),
+        darkTheme: buildTheme(Brightness.dark),
+        // On a wide screen (laptop browser) the app sits in a neat centred
+        // frame instead of stretching across the whole screen.
+        builder: (context, child) {
+          final w = MediaQuery.sizeOf(context).width;
+          if (w < 1000 || child == null) return child ?? const SizedBox();
+          final dark = Theme.of(context).brightness == Brightness.dark;
+          return ColoredBox(
+            color: dark ? const Color(0xFF060B14) : const Color(0xFFE9EEF5),
+            child: Center(
+              child: Container(
+                constraints: const BoxConstraints(maxWidth: 960),
+                margin: const EdgeInsets.symmetric(vertical: 20),
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(24),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withAlpha(dark ? 90 : 28),
+                      blurRadius: 40,
+                      offset: const Offset(0, 12),
+                    ),
+                  ],
+                ),
+                child: child,
+              ),
+            ),
+          );
+        },
         home: const SplashScreen(),
       ),
     );
@@ -104,6 +191,7 @@ Future<String?> savePdfFile(Uint8List bytes, String name) async {
     allowedExtensions: ['pdf'],
   );
   if (path != null &&
+      !kIsWeb &&
       (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
     await File(path).writeAsBytes(bytes);
   }
@@ -116,12 +204,13 @@ const kModel = 'gemini-3.6-flash';
 
 // Optional: put YOUR NEW key between the quotes to skip the paste box.
 // Keep this file private. Never share the code or the app with a key in it.
-const kDefaultKey = 'AQ.Ab8RN6JgW1WshhtrwgD61GzAf5dnB0aK5mnNQ_cMIlWb_4GAKQ';
+const kDefaultKey = '';
 
 Future<String> askAi({
   required String apiKey,
   required List<String> pages,
   required String question,
+  String language = 'English',
 }) async {
   final doc = StringBuffer();
   for (var i = 0; i < pages.length; i++) {
@@ -132,29 +221,30 @@ Future<String> askAi({
   if (text.length > 60000) text = text.substring(0, 60000);
 
   final body = jsonEncode({
-      'systemInstruction': {
-        'parts': [
-          {
-            'text':
-                'You answer questions about the document the user provides, '
-                'like a careful person who has read it. Use only the '
-                'document. Be short and exact. If the answer is not in the '
-                'document, say so. For marks, credits or other numbers, '
-                'calculate carefully and show the working briefly. The text '
-                'may come from a photo (OCR) and contain reading mistakes, '
-                'so say when a value looks unclear.',
-          },
-        ],
-      },
-      'contents': [
+    'systemInstruction': {
+      'parts': [
         {
-          'role': 'user',
-          'parts': [
-            {'text': 'DOCUMENT:\n$text\n\nQUESTION: $question'},
-          ],
+          'text':
+              'You answer questions about the document the user provides, '
+              'like a careful person who has read it. Use only the '
+              'document. Be short and exact. If the answer is not in the '
+              'document, say so. For marks, credits or other numbers, '
+              'calculate carefully and show the working briefly. The text '
+              'may come from a photo (OCR) and contain reading mistakes, '
+              'so say when a value looks unclear. '
+              '${language == 'Tamil' ? 'Always write your answer in Tamil (தமிழ்). Keep technical terms, names and numbers in English when that is clearer.' : 'Always write your answer in English.'}',
         },
       ],
-      'generationConfig': {'temperature': 0.2, 'maxOutputTokens': 4096},
+    },
+    'contents': [
+      {
+        'role': 'user',
+        'parts': [
+          {'text': 'DOCUMENT:\n$text\n\nQUESTION: $question'},
+        ],
+      },
+    ],
+    'generationConfig': {'temperature': 0.2, 'maxOutputTokens': 4096},
   });
 
   // Google sometimes says "busy" (503) or "too many requests" (429).
@@ -166,7 +256,10 @@ Future<String> askAi({
           Uri.parse(
             'https://generativelanguage.googleapis.com/v1beta/models/$kModel:generateContent',
           ),
-          headers: {'x-goog-api-key': apiKey, 'content-type': 'application/json'},
+          headers: {
+            'x-goog-api-key': apiKey,
+            'content-type': 'application/json',
+          },
           body: body,
         )
         .timeout(const Duration(seconds: 40));
@@ -206,6 +299,18 @@ Future<String> askAi({
   if (out.isEmpty) throw 'The answer was empty.';
   return out;
 }
+
+// Sent to the AI when the user asks for a quiz.
+const kQuizPrompt =
+    'Create a quiz of 5 multiple-choice questions that test the most '
+    'important ideas in this document. Use exactly this format for each:\n'
+    'Q1. question\n'
+    'A) option\nB) option\nC) option\nD) option\n'
+    'Answer: letter - one short reason (page number)\n\n'
+    'Make the wrong options believable. Do not add any other text.';
+
+bool isQuizRequest(String q) =>
+    RegExp(r'\bquiz\b|\bmcqs?\b', caseSensitive: false).hasMatch(q);
 
 typedef _Piece = ({double y, double h, double x, String t});
 
@@ -1323,6 +1428,15 @@ class _LoginPageState extends State<LoginPage> {
   Future<void> _signIn() async {
     setState(() => _busy = true);
     try {
+      if (kIsWeb) {
+        // Website: Firebase opens the Google sign-in popup itself.
+        await FirebaseAuth.instance.signInWithPopup(GoogleAuthProvider());
+        if (!mounted) return;
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(builder: (_) => const ProfileGate()),
+        );
+        return;
+      }
       if (!_googleReady) {
         await GoogleSignIn.instance.initialize(serverClientId: kWebClientId);
         _googleReady = true;
@@ -1346,41 +1460,128 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const AppLogo(size: 110),
-              const SizedBox(height: 20),
-              const Text(
-                'Welcome to DocuChat',
-                style: TextStyle(
-                  fontSize: 26,
-                  fontWeight: FontWeight.bold,
-                  color: kPrimary,
+    final dark = isDark(context);
+    Widget feature(IconData icon, String title, String text) => Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: kPrimary.withAlpha(dark ? 60 : 22),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(
+              icon,
+              size: 20,
+              color: dark ? const Color(0xFF93C5FD) : kPrimary,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Sign in to save your chats',
-                style: TextStyle(color: kMuted),
-              ),
-              const SizedBox(height: 32),
-              if (_busy)
-                const CircularProgressIndicator()
-              else
-                FilledButton.icon(
-                  onPressed: _signIn,
-                  icon: const Icon(Icons.login_rounded),
-                  label: const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 12),
-                    child: Text('Sign in with Google'),
+                const SizedBox(height: 2),
+                Text(text, style: const TextStyle(color: kMuted, fontSize: 13)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+    return Scaffold(
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: dark
+                ? const [Color(0xFF0B1220), Color(0xFF0F1B33)]
+                : const [Color(0xFFF6F8FB), Color(0xFFE6EEFA)],
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+          ),
+        ),
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(28, 32, 28, 24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Center(child: AppLogo(size: 72)),
+                      const SizedBox(height: 20),
+                      Text(
+                        'Welcome to DocuChat',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 24,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.3,
+                          color: dark ? Colors.white : const Color(0xFF0F172A),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'Your AI assistant for documents',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: kMuted),
+                      ),
+                      const SizedBox(height: 28),
+                      feature(
+                        Icons.picture_as_pdf_outlined,
+                        'Chat with any PDF',
+                        'Upload a file and ask questions in plain words.',
+                      ),
+                      feature(
+                        Icons.auto_awesome_outlined,
+                        'Smart AI answers',
+                        'Summaries, key points and exact page references.',
+                      ),
+                      feature(
+                        Icons.history_rounded,
+                        'Your history, saved',
+                        'Pick up recent documents where you left off.',
+                      ),
+                      const SizedBox(height: 14),
+                      if (_busy)
+                        const Center(child: CircularProgressIndicator())
+                      else
+                        FilledButton.icon(
+                          onPressed: _signIn,
+                          icon: const Icon(Icons.login_rounded),
+                          label: const Text('Continue with Google'),
+                        ),
+                      const SizedBox(height: 14),
+                      const Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.lock_outline_rounded,
+                            size: 14,
+                            color: kMuted,
+                          ),
+                          SizedBox(width: 6),
+                          Text(
+                            'Secure sign-in with your Google account',
+                            style: TextStyle(color: kMuted, fontSize: 12),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
-            ],
+              ),
+            ),
           ),
         ),
       ),
@@ -1461,15 +1662,11 @@ class _ProfileGateState extends State<ProfileGate> {
                       maxLines: 6,
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: kMuted,
-                        fontSize: 11,
-                      ),
+                      style: const TextStyle(color: kMuted, fontSize: 11),
                     ),
                     const SizedBox(height: 20),
                     FilledButton(
-                      onPressed: () =>
-                          setState(() => _hasProfile = _check()),
+                      onPressed: () => setState(() => _hasProfile = _check()),
                       child: const Text('Try again'),
                     ),
                     TextButton(
@@ -1552,9 +1749,9 @@ class _ProfileSetupPageState extends State<ProfileSetupPage> {
           })
           .timeout(const Duration(seconds: 15));
       if (!mounted) return;
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const UploadPage()),
-      );
+      Navigator.of(
+        context,
+      ).pushReplacement(MaterialPageRoute(builder: (_) => const UploadPage()));
       return;
     } catch (e) {
       if (mounted) {
@@ -1960,7 +2157,7 @@ class _ProfilePageState extends State<ProfilePage> {
             backgroundColor: Colors.white,
             child: CircleAvatar(
               radius: 46,
-              backgroundColor: const Color(0xFFE0E7FF),
+              backgroundColor: const Color(0xFFDBEAFE),
               foregroundImage: _photo.isEmpty ? null : NetworkImage(_photo),
               onForegroundImageError: _photo.isEmpty ? null : (_, _) {},
               child: Text(
@@ -1999,7 +2196,11 @@ class _ProfilePageState extends State<ProfilePage> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.phone_rounded, color: Colors.white, size: 16),
+                  const Icon(
+                    Icons.phone_rounded,
+                    color: Colors.white,
+                    size: 16,
+                  ),
                   const SizedBox(width: 6),
                   Text(_phone, style: const TextStyle(color: Colors.white)),
                 ],
@@ -2032,10 +2233,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 ),
               ),
               const SizedBox(height: 2),
-              Text(
-                label,
-                style: const TextStyle(color: kMuted, fontSize: 12),
-              ),
+              Text(label, style: const TextStyle(color: kMuted, fontSize: 12)),
             ],
           ),
         ),
@@ -2326,12 +2524,12 @@ class _UploadPageState extends State<UploadPage> {
   }
 
   void _openProfile() {
-    Navigator.of(context)
-        .push(MaterialPageRoute(builder: (_) => const ProfilePage()))
-        .then((_) {
-          _loadMe();
-          _loadRecent();
-        });
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const ProfilePage())).then((_) {
+      _loadMe();
+      _loadRecent();
+    });
   }
 
   String get _greeting {
@@ -2513,7 +2711,10 @@ class _UploadPageState extends State<UploadPage> {
       }
     }
     setState(() => _busy = true);
-    final recognizer = TextRecognizer(script: TextRecognitionScript.latin);
+    // No photo text reading on the website: the PDF just has the pictures.
+    final recognizer = kIsWeb
+        ? null
+        : TextRecognizer(script: TextRecognitionScript.latin);
     String message;
     try {
       final doc = PdfDocument();
@@ -2523,7 +2724,7 @@ class _UploadPageState extends State<UploadPage> {
         final bytes = f.bytes;
         if (bytes == null) continue;
         var text = '';
-        if (f.path != null) {
+        if (recognizer != null && f.path != null) {
           try {
             final r = await recognizer.processImage(
               InputImage.fromFilePath(f.path!),
@@ -2568,14 +2769,21 @@ class _UploadPageState extends State<UploadPage> {
     } catch (e) {
       message = 'Could not create the PDF. Use JPG or PNG pictures.';
     }
-    await recognizer.close();
+    await recognizer?.close();
     if (!mounted) return;
     _msg(message);
     setState(() => _busy = false);
   }
 
+  static const _webPhotoMsg =
+      'Reading text from photos works in the Android app. On the website, please use Choose PDF.';
+
   // Takes photos with the camera (one per page), reads the text, opens a chat.
   Future<void> _scanCamera() async {
+    if (kIsWeb) {
+      _msg(_webPhotoMsg);
+      return;
+    }
     final picker = ImagePicker();
     final paths = <String>[];
     while (true) {
@@ -2659,6 +2867,10 @@ class _UploadPageState extends State<UploadPage> {
 
   // Reads text from pictures (works offline). Each picture becomes one page.
   Future<void> _pickImages() async {
+    if (kIsWeb) {
+      _msg(_webPhotoMsg);
+      return;
+    }
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
       allowedExtensions: ['jpg', 'jpeg', 'png'],
@@ -2728,7 +2940,7 @@ class _UploadPageState extends State<UploadPage> {
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
-              borderRadius: BorderRadius.vertical(bottom: Radius.circular(36)),
+              borderRadius: BorderRadius.vertical(bottom: Radius.circular(28)),
             ),
             child: Column(
               children: [
@@ -2755,7 +2967,7 @@ class _UploadPageState extends State<UploadPage> {
                           backgroundColor: Colors.white,
                           child: CircleAvatar(
                             radius: 20,
-                            backgroundColor: const Color(0xFFE0E7FF),
+                            backgroundColor: const Color(0xFFDBEAFE),
                             foregroundImage: _photo.isEmpty
                                 ? null
                                 : NetworkImage(_photo),
@@ -3172,6 +3384,7 @@ class _ChatPageState extends State<ChatPage> {
   bool _typing = false;
   String? _apiKey = kDefaultKey.isEmpty ? null : kDefaultKey;
   bool _smart = kDefaultKey.isNotEmpty;
+  String _lang = 'English';
 
   @override
   void initState() {
@@ -3185,6 +3398,7 @@ class _ChatPageState extends State<ChatPage> {
         false,
         choices: const [
           ('Summarize', 'Summarize this PDF'),
+          ('Quiz (MCQ)', 'Create a quiz'),
           ('Key points', 'Give the key points'),
           ('How many pages', 'How many pages'),
           ('Who wrote this?', 'Who wrote this'),
@@ -3195,6 +3409,28 @@ class _ChatPageState extends State<ChatPage> {
       for (final h in widget.history) Msg(h.text, h.isUser),
     ];
     if (widget.history.isNotEmpty) _scrollDown();
+    _loadSharedKey();
+  }
+
+  // Reads the Gemini key saved in Firestore (config/gemini, field "key"),
+  // so signed-in users do not have to paste it. The key is not in the code.
+  Future<void> _loadSharedKey() async {
+    if (_apiKey != null) return;
+    try {
+      final doc = await FirebaseFirestore.instance
+          .collection('config')
+          .doc('gemini')
+          .get();
+      final key = (doc.data()?['key'] as String?)?.trim() ?? '';
+      if (key.length >= 30 && mounted && _apiKey == null) {
+        setState(() {
+          _apiKey = key;
+          _smart = true;
+        });
+      }
+    } catch (_) {
+      // No saved key or no permission: the user can still paste one.
+    }
   }
 
   void _scrollDown() {
@@ -3226,13 +3462,21 @@ class _ChatPageState extends State<ChatPage> {
 
   Future<void> _answer(String q) async {
     Reply r;
-    if (_smart && _apiKey != null) {
+    final quiz = isQuizRequest(q);
+    if (quiz && !(_smart && _apiKey != null)) {
+      await Future.delayed(const Duration(milliseconds: 300));
+      r = Reply(
+        'The quiz needs Smart mode (AI). Tap the star icon at the top to '
+        'turn it on, then tap Quiz again.',
+      );
+    } else if (_smart && _apiKey != null) {
       try {
         r = Reply(
           await askAi(
             apiKey: _apiKey!,
             pages: widget.brain.pageTexts,
-            question: q,
+            question: quiz ? '$kQuizPrompt\n\nUser request: $q' : q,
+            language: _lang,
           ),
         );
       } catch (e) {
@@ -3262,6 +3506,56 @@ class _ChatPageState extends State<ChatPage> {
       _messages.add(Msg(r.text, false, choices: r.choices));
     });
     _scrollDown();
+  }
+
+  void _setLang(String lang) {
+    setState(() => _lang = lang);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          lang == 'Tamil'
+              ? 'AI answers will now be in தமிழ்.'
+              : 'AI answers will now be in English.',
+        ),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
+  // Quick actions above the message box: quiz, summary and answer language.
+  Widget _toolbar() {
+    final busy = _typing;
+    return SizedBox(
+      height: 36,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        children: [
+          ActionChip(
+            avatar: const Icon(Icons.quiz_outlined, size: 18),
+            label: const Text('Quiz'),
+            onPressed: busy ? null : () => _send('Create a quiz'),
+          ),
+          const SizedBox(width: 8),
+          ActionChip(
+            avatar: const Icon(Icons.summarize_outlined, size: 18),
+            label: const Text('Summary'),
+            onPressed: busy ? null : () => _send('Summarize this PDF'),
+          ),
+          const SizedBox(width: 8),
+          ChoiceChip(
+            label: const Text('English'),
+            selected: _lang == 'English',
+            onSelected: (_) => _setLang('English'),
+          ),
+          const SizedBox(width: 6),
+          ChoiceChip(
+            label: const Text('தமிழ்'),
+            selected: _lang == 'Tamil',
+            onSelected: (_) => _setLang('Tamil'),
+          ),
+        ],
+      ),
+    );
   }
 
   void _copyChat() {
@@ -3300,7 +3594,7 @@ class _ChatPageState extends State<ChatPage> {
               const SizedBox(height: 12),
               TextField(
                 controller: c,
-                decoration: const InputDecoration(hintText: 'AIza...'),
+                decoration: const InputDecoration(hintText: 'AQ...'),
               ),
             ],
           ),
@@ -3318,11 +3612,12 @@ class _ChatPageState extends State<ChatPage> {
       );
       if (key == null || key.isEmpty) return;
       final cleaned = key.replaceAll(RegExp(r'\s'), '');
-      if (!cleaned.startsWith('AIza') || cleaned.length < 30) {
+      if (!(cleaned.startsWith('AIza') || cleaned.startsWith('AQ.')) ||
+          cleaned.length < 30) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('That does not look like a Gemini key (AIza...).'),
+            content: Text('That does not look like a Gemini key (AQ...).'),
           ),
         );
         return;
@@ -3559,39 +3854,46 @@ class _ChatPageState extends State<ChatPage> {
                   ),
                 ],
               ),
-              child: Row(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _controller,
-                      textInputAction: TextInputAction.send,
-                      decoration: InputDecoration(
-                        hintText: 'Ask about your PDF...',
-                        filled: true,
-                        fillColor: fieldBg(context),
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 18,
-                          vertical: 12,
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(28),
-                          borderSide: BorderSide.none,
+                  _toolbar(),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _controller,
+                          textInputAction: TextInputAction.send,
+                          decoration: InputDecoration(
+                            hintText: 'Ask about your PDF...',
+                            filled: true,
+                            fillColor: fieldBg(context),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 18,
+                              vertical: 12,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(28),
+                              borderSide: BorderSide.none,
+                            ),
+                          ),
+                          onSubmitted: _send,
                         ),
                       ),
-                      onSubmitted: _send,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Container(
-                    decoration: const BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: LinearGradient(colors: [kPrimary, kAccent]),
-                    ),
-                    child: IconButton(
-                      color: Colors.white,
-                      onPressed: () => _send(_controller.text),
-                      icon: const Icon(Icons.send_rounded),
-                    ),
+                      const SizedBox(width: 8),
+                      Container(
+                        decoration: const BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: LinearGradient(colors: [kPrimary, kAccent]),
+                        ),
+                        child: IconButton(
+                          color: Colors.white,
+                          onPressed: () => _send(_controller.text),
+                          icon: const Icon(Icons.send_rounded),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
